@@ -2452,7 +2452,13 @@ class SnapshotApp:
         self.quit()
 
     def _on_game_launch(self) -> None:
-        """游戏进程刚出现。"""
+        """游戏进程刚出现"""
+        # 读取快照重载游戏进程后，退出等待静默窗口，恢复插件的游戏退出跟随
+        # 此后任何退出都是真退出
+        if self._suppress_exit_until > time.time():
+            logging.info("游戏已重新启动，退出回调恢复（原静默窗口还剩 %.1f 秒）",
+                         self._suppress_exit_until - time.time())
+        self._suppress_exit_until = 0.0
         self.post(lambda: self.say("检测到 CDDA 已启动…", busy=False))
         if not self.config["auto_snapshot_on_launch"]:
             return
@@ -3073,16 +3079,22 @@ class SnapshotApp:
 
         放在这里而不是重启那一刻：重启后还有十几秒加载时间，
         面板留在屏幕上，你正好能看清"当前生效"的是哪一份快照。
+
+        **本函数跑在 ``GameLoadTracker`` 的跟踪线程上**（见 ``relaunch_game``），
+        所以碰 Tk 的动作（状态行、气泡、收面板）一律经 :meth:`post` 回主线程
         """
         message = f"游戏已就绪，可以继续游玩（加载 {elapsed:.1f} 秒）"
         logging.info(message + f" [{reason}]")
-        self.say(message, busy=False)
-        if self.config["toast_enabled"]:
-            self.post(lambda: self.panel and self.panel.toast(message, timeout=4.0))
-        if getattr(self, "hide_panel_when_ready", False):
-            self.hide_panel_when_ready = False
-            logging.info("游戏已加载完成，立即收起面板")
-            self.close_panel()
+
+        def finish() -> None:
+            self.say(message, busy=False)
+            self.show_toast(message, timeout=4.0)
+            if getattr(self, "hide_panel_when_ready", False):
+                self.hide_panel_when_ready = False
+                logging.info("游戏已加载完成，立即收起面板")
+                self.close_panel()
+
+        self.post(finish)
 
     # -------------------------------------------------- 游戏进程控制
 
