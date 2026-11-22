@@ -184,13 +184,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # 游戏退出后是否连工具一起退出（配合开机自启时用）
     "exit_with_game": False,
     # ---- Steam 包装模式（只有命令行带 --steam-launch 时才生效）----
-    # 把 Steam 非 Steam 快捷方式的「目标」改成 pythonw.exe + 本脚本 + --steam-launch，
+    # 把 Steam 非 Steam 快捷方式的「目标」改成 "pyw.exe"的绝对路径，启动选项设定为"<本脚本绝对路径> --steam-launch"，
     # 于是 Steam 亲手拉起的进程是**本工具**，游戏是本工具的子进程。读档重启时
     # 只换子进程，Steam 的锚点一直活着 —— 这就是"重载也计时"的关键。
-    # 启动时若找得到可用的世界，就带 --world 直接进入（否则停在主菜单）。
-    "steam_launch_into_world": True,
+    # 启动时若找得到可用的世界，steam_launch_into_world 为 True 时带 --world 直接进入（否则停在主菜单）。
+    "steam_launch_into_world": False,
     # 游戏正常退出时连工具一起退出。否则 Steam 会以为游戏还在跑，
-    # 把工具挂托盘的时间也计进游玩时长（虚高）。
+    # 把工具挂托盘的时间也计进游玩时长导致虚高。
     "steam_exit_with_game": True,
 }
 
@@ -1996,9 +1996,7 @@ class GameLoadTracker:
 class GameWatcher(threading.Thread):
     """守望 CDDA 进程：从 Steam / 桌面 / 命令行启动都能被认出来。
 
-    为什么要这样：用户平时是通过 **Steam 非 Steam 快捷方式**启动游戏的，
-    那种方式没法在命令行里挂包装器（改 shortcuts.vdf 是二进制格式，风险高）。
-    所以反过来做——工具常驻后台盯着进程，游戏一起来它就已经就绪，
+    工具常驻后台盯着进程，游戏一起来它就已经就绪，
     效果等同于"和游戏一起启动"，而且不依赖任何启动方式。
 
     状态变化时回调：

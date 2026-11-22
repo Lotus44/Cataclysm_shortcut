@@ -94,7 +94,7 @@ C:\Games\CDDA\
 
 > 工具同时只运行一个实例；重复启动会提示已经在运行。
 
-### 3.4 可选：让 Steam 正确统计游玩时长(实验性)
+### 3.4 可选：让 Steam 正确统计游玩时长
 
 CDDA 通常以「非 Steam 游戏」加入 Steam。默认情况下 Steam 只能直接启动 `cataclysm-tiles.exe`，
 无法同时带上本工具；而工具在还原存档时会重启游戏，Steam 就会认为游戏已退出，游玩时长被切断。
@@ -102,14 +102,15 @@ CDDA 通常以「非 Steam 游戏」加入 Steam。默认情况下 Steam 只能�
 解决办法是把 Steam 快捷方式指向 Python，让工具成为 Steam 亲手拉起的进程：
 
 1. Steam → 库 → 右键游戏 → 属性 → 快捷方式；
-2. **目标**填 `pythonw.exe` 的完整路径（`where pythonw` 可查到）；
-3. **起始选项**填：
+2. **目标**填 `pyw.exe` 的完整路径；
+2. **起始位置**填游戏目录；
+3. **启动选项**填：
 
 ```text
-   "C:\Games\CDDA\Cataclysm_shortcut\cdda_snapshot.pyw" --steam-launch
+   "...\Cataclysm_shortcut\cdda_snapshot.pyw" --steam-launch
    ```
 
-这样游戏是本工具的子进程，读档重启只换子进程，Steam 的「运行中」状态不会中断。
+该情况下steam仅监控插件进程，游戏进程由程序拉起。替换存档文件重启游戏进程仍然保持steam的游戏状态为运行中。
 若你同时开着开机常驻的那份工具，它会检测到 Steam 拉起的实例并自动让位（最多等约 12 秒，
 取决于它当时是否正在快照/还原）。
 
@@ -303,7 +304,7 @@ python cdda_snapshot.pyw --drop-auto-snapshots  :: 清掉自动快照
 | `auto_snapshot_on_launch` | `false` | 游戏加载完成后是否自动拍一张「出发档」 |
 | `exit_with_game` | `false` | 游戏退出后是否连工具一起退出 |
 | `hotkeys` | 见上 | 各动作的热键或候选键列表 |
-| `steam_launch_into_world` | `true` | `--steam-launch` 模式下是否直接进入最近的世界 |
+| `steam_launch_into_world` | `false` | `--steam-launch` 模式下是否直接进入最近的世界 |
 | `steam_exit_with_game` | `true` | `--steam-launch` 模式下游戏退出时是否连工具退出（避免时长虚高） |
 
 ---
