@@ -2483,9 +2483,11 @@ class SnapshotApp:
     def _on_game_exit(self, run_seconds: float) -> None:
         """游戏退出。"""
         if time.time() < self._suppress_exit_until:
-            # 读档重启的中断窗口：这不是"玩家关了游戏"，工具必须活着，
-            # 否则 Steam 的锚点断掉（而且新游戏还没起来就没人再拉起它了）。
-            logging.info("游戏进程短暂消失（读档重启中），忽略退出回调")
+            # 读档重载游戏进程的中断窗口
+            # 工具保持运行,维持 Steam 的锚点
+            # 带上剩余秒数，日志显示剩余抑制时间。
+            logging.info("游戏进程短暂消失（读档重启中），忽略退出回调（静默窗口还剩 %.1f 秒）",
+                         self._suppress_exit_until - time.time())
             return
         steam_exit = self.steam_launch and self.config["steam_exit_with_game"]
         if not (self.config["exit_with_game"] or steam_exit):
