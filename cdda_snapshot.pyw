@@ -63,7 +63,7 @@ from typing import Any, Iterable, Optional
 # --------------------------------------------------------------------------------------
 
 APP_NAME = "Cataclysm Shortcut"
-APP_VERSION = "0.9"
+APP_VERSION = "0.9.2"
 
 SNAPSHOT_ROOT_NAME = ".cdda_snapshots"
 MANIFEST_NAME = "manifest.json"
@@ -184,13 +184,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # 游戏退出后是否连工具一起退出（配合开机自启时用）
     "exit_with_game": False,
     # ---- Steam 包装模式（只有命令行带 --steam-launch 时才生效）----
-    # 把 Steam 非 Steam 快捷方式的「目标」改成 pythonw.exe + 本脚本 + --steam-launch，
+    # 把 Steam 非 Steam 快捷方式的「目标」改成 "pyw.exe"的绝对路径，启动选项设定为"<本脚本绝对路径> --steam-launch"，
     # 于是 Steam 亲手拉起的进程是**本工具**，游戏是本工具的子进程。读档重启时
     # 只换子进程，Steam 的锚点一直活着 —— 这就是"重载也计时"的关键。
-    # 启动时若找得到可用的世界，就带 --world 直接进入（否则停在主菜单）。
-    "steam_launch_into_world": True,
+    # 启动时若找得到可用的世界，steam_launch_into_world 为 True 时带 --world 直接进入（否则停在主菜单）。
+    "steam_launch_into_world": False,
     # 游戏正常退出时连工具一起退出。否则 Steam 会以为游戏还在跑，
-    # 把工具挂托盘的时间也计进游玩时长（虚高）。
+    # 把工具挂托盘的时间也计进游玩时长导致虚高。
     "steam_exit_with_game": True,
 }
 
@@ -1996,9 +1996,7 @@ class GameLoadTracker:
 class GameWatcher(threading.Thread):
     """守望 CDDA 进程：从 Steam / 桌面 / 命令行启动都能被认出来。
 
-    为什么要这样：用户平时是通过 **Steam 非 Steam 快捷方式**启动游戏的，
-    那种方式没法在命令行里挂包装器（改 shortcuts.vdf 是二进制格式，风险高）。
-    所以反过来做——工具常驻后台盯着进程，游戏一起来它就已经就绪，
+    工具常驻后台盯着进程，游戏一起来它就已经就绪，
     效果等同于"和游戏一起启动"，而且不依赖任何启动方式。
 
     状态变化时回调：
@@ -2452,7 +2450,13 @@ class SnapshotApp:
         self.quit()
 
     def _on_game_launch(self) -> None:
-        """游戏进程刚出现。"""
+        """游戏进程刚出现"""
+        # 读取快照重载游戏进程后，退出等待静默窗口，恢复插件的游戏退出跟随
+        # 此后任何退出都是真退出
+        if self._suppress_exit_until > time.time():
+            logging.info("游戏已重新启动，退出回调恢复（原静默窗口还剩 %.1f 秒）",
+                         self._suppress_exit_until - time.time())
+        self._suppress_exit_until = 0.0
         self.post(lambda: self.say("检测到 CDDA 已启动…", busy=False))
         if not self.config["auto_snapshot_on_launch"]:
             return
@@ -2483,9 +2487,11 @@ class SnapshotApp:
     def _on_game_exit(self, run_seconds: float) -> None:
         """游戏退出。"""
         if time.time() < self._suppress_exit_until:
-            # 读档重启的中断窗口：这不是"玩家关了游戏"，工具必须活着，
-            # 否则 Steam 的锚点断掉（而且新游戏还没起来就没人再拉起它了）。
-            logging.info("游戏进程短暂消失（读档重启中），忽略退出回调")
+            # 读档重载游戏进程的中断窗口
+            # 工具保持运行,维持 Steam 的锚点
+            # 带上剩余秒数，日志显示剩余抑制时间。
+            logging.info("游戏进程短暂消失（读档重启中），忽略退出回调（静默窗口还剩 %.1f 秒）",
+                         self._suppress_exit_until - time.time())
             return
         steam_exit = self.steam_launch and self.config["steam_exit_with_game"]
         if not (self.config["exit_with_game"] or steam_exit):
@@ -3071,16 +3077,22 @@ class SnapshotApp:
 
         放在这里而不是重启那一刻：重启后还有十几秒加载时间，
         面板留在屏幕上，你正好能看清"当前生效"的是哪一份快照。
+
+        **本函数跑在 ``GameLoadTracker`` 的跟踪线程上**（见 ``relaunch_game``），
+        所以碰 Tk 的动作（状态行、气泡、收面板）一律经 :meth:`post` 回主线程
         """
         message = f"游戏已就绪，可以继续游玩（加载 {elapsed:.1f} 秒）"
         logging.info(message + f" [{reason}]")
-        self.say(message, busy=False)
-        if self.config["toast_enabled"]:
-            self.post(lambda: self.panel and self.panel.toast(message, timeout=4.0))
-        if getattr(self, "hide_panel_when_ready", False):
-            self.hide_panel_when_ready = False
-            logging.info("游戏已加载完成，立即收起面板")
-            self.close_panel()
+
+        def finish() -> None:
+            self.say(message, busy=False)
+            self.show_toast(message, timeout=4.0)
+            if getattr(self, "hide_panel_when_ready", False):
+                self.hide_panel_when_ready = False
+                logging.info("游戏已加载完成，立即收起面板")
+                self.close_panel()
+
+        self.post(finish)
 
     # -------------------------------------------------- 游戏进程控制
 
