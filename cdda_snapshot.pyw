@@ -63,7 +63,7 @@ from typing import Any, Iterable, Optional
 # --------------------------------------------------------------------------------------
 
 APP_NAME = "Cataclysm Shortcut"
-APP_VERSION = "0.9.1"
+APP_VERSION = "0.9.2"
 
 SNAPSHOT_ROOT_NAME = ".cdda_snapshots"
 MANIFEST_NAME = "manifest.json"
